@@ -1,98 +1,145 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { View, Text, FlatList, StyleSheet } from 'react-native';
+import { useEffect, useState } from 'react';
+import { getServices } from '../../src/services/servicesService';
+import { MaterialIcons, Ionicons } from '@expo/vector-icons';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+type Service = {
+    id: string;
+    nome: string;
+    duracao: number | string;
+    preco: number | string;
+};
 
-export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
+export default function Home() {
+    const [services, setServices] = useState<Service[]>([]);
+
+    useEffect(() => {
+        async function load() {
+            const data = await getServices();
+            setServices(data);
+        }
+        load();
+    }, []);
+
+    function formatarPreco(valor: number | string | undefined | null) {
+        if (valor === undefined || valor === null) return 'R$ --';
+
+        const num = Number(valor);
+
+        if (isNaN(num)) return 'R$ --';
+
+        return `R$ ${num.toFixed(2).replace('.', ',')}`;
+    }
+
+    return (
+        <View style={styles.container}>
+            <Text style={styles.title}>Barbearia Destak</Text>
+            <Text style={styles.subtitle}>Escolha um serviço</Text>
+
+            <FlatList
+                data={services}
+                keyExtractor={(item) => item.id}
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{ paddingBottom: 30 }}
+                renderItem={({ item }) => (
+                    <View style={styles.card}>
+
+                        {/* Ícone */}
+                        <View style={styles.iconBox}>
+                            <MaterialIcons name="content-cut" size={28} color="#16a34a" />
+                        </View>
+
+                        {/* Info */}
+                        <View style={styles.info}>
+                            <Text style={styles.nome}>{item.nome}</Text>
+
+                            <View style={styles.row}>
+                                <Ionicons name="time-outline" size={14} color="#9ca3af" />
+                                <Text style={styles.duracao}>
+                                    {Number(item.duracao)} min
+                                </Text>
+                            </View>
+                        </View>
+
+                        {/* Preço */}
+                        <View style={styles.precoBox}>
+                            <Text style={styles.preco}>
+                                {formatarPreco(item.preco)}
+                            </Text>
+                        </View>
+
+                    </View>
+                )}
             />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
-
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
-  );
+        </View>
+    );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+    container: {
+        flex: 1,
+        padding: 20,
+        backgroundColor: '#020617'
+    },
+    title: {
+        fontSize: 26,
+        fontWeight: 'bold',
+        color: '#fff',
+        marginBottom: 4
+    },
+    subtitle: {
+        fontSize: 14,
+        color: '#94a3b8',
+        marginBottom: 20
+    },
+    card: {
+        backgroundColor: '#0f172a',
+        borderRadius: 14,
+        padding: 14,
+        marginBottom: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
+        shadowColor: '#000',
+        shadowOpacity: 0.15,
+        shadowRadius: 6,
+        elevation: 4
+    },
+    iconBox: {
+        width: 50,
+        height: 50,
+        borderRadius: 12,
+        backgroundColor: '#020617',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginRight: 12
+    },
+    info: {
+        flex: 1
+    },
+    nome: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: '#fff',
+        marginBottom: 6
+    },
+    row: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6
+    },
+    duracao: {
+        fontSize: 13,
+        color: '#9ca3af'
+    },
+    precoBox: {
+        backgroundColor: '#16a34a20',
+        paddingVertical: 6,
+        paddingHorizontal: 12,
+        borderRadius: 10
+    },
+    preco: {
+        fontSize: 15,
+        fontWeight: 'bold',
+        color: '#16a34a'
+    }
 });
