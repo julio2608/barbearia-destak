@@ -1,5 +1,4 @@
-﻿git add.
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+﻿import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { useState } from 'react';
 import { createUserWithEmailAndPassword, sendEmailVerification } from 'firebase/auth';
 import { auth, db } from '../src/services/firebase';
