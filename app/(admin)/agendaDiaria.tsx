@@ -54,19 +54,114 @@ export default function AgendaDiaria() {
     const [agenda, setAgenda] = useState<AgendaItem[]>([]);
     const [showCalendar, setShowCalendar] = useState(false);
     const [horarios, setHorarios] = useState<string[]>([]);
+    const [refreshing, setRefreshing] = useState(false);
+    /* NOVOS STATES */
+    const [agendaAberta, setAgendaAberta] = useState(true);
+    const [diasSemanaConfig, setDiasSemanaConfig] = useState<Record<number, boolean>>({});
+    const [periodoInicio, setPeriodoInicio] = useState<string | null>(null);
+    const [periodoFim, setPeriodoFim] = useState<string | null>(null);
 
     /* ================= INIT ================= */
 
     useEffect(() => {
-        init();
+        let unsubConfig: any;
+
+        async function start() {
+            const h = await carregarHorariosConfig();
+            console.log('HORARIOS CONFIG:', h);
+
+            setHorarios(h);
+
+            unsubConfig = carregarConfigAgenda();
+        }
+
+        start();
+
+        return () => {
+            if (unsubConfig) unsubConfig();
+        };
     }, []);
 
-    async function init() {
-        const h = await carregarHorariosConfig();
-        console.log('HORARIOS CONFIG:', h);
-        setHorarios(h);
+    function carregarConfigAgenda() {
+        const ref = doc(db, 'config', 'agenda');
+
+        return onSnapshot(ref, (snap) => {
+            if (!snap.exists()) return;
+
+            const data = snap.data();
+
+            setAgendaAberta(!!data.aberta);
+            setDiasSemanaConfig(data.diasSemana || {});
+
+            if (data.periodo) {
+                setPeriodoInicio(data.periodo.inicio || null);
+                setPeriodoFim(data.periodo.fim || null);
+
+                const hojeAtual = new Date().toISOString().split('T')[0];
+
+                if (
+                    hojeAtual < data.periodo.inicio ||
+                    hojeAtual > data.periodo.fim
+                ) {
+                    setDataSelecionada(data.periodo.inicio);
+                }
+            } else {
+                setPeriodoInicio(null);
+                setPeriodoFim(null);
+            }
+
+            console.log("CONFIG DIARIA REALTIME:", data);
+        });
     }
 
+    async function onRefresh() {
+        try {
+            setRefreshing(true);
+
+            const h = await carregarHorariosConfig();
+            setHorarios(h);
+
+            console.log("Agenda atualizada manualmente");
+
+        } catch (e) {
+            console.log("Erro ao atualizar agenda:", e);
+        } finally {
+            setRefreshing(false);
+        }
+    }
+  
+
+    /* ================= VALIDAÇÃO ================= */
+
+    function isDiaPermitido(dateISO: string): boolean {
+
+        // agenda fechada manualmente
+        if (!agendaAberta) {
+            return false;
+        }
+
+        const [y, m, d] = dateISO.split('-').map(Number);
+        const dataAtual = new Date(y, m - 1, d);
+
+        // valida dia da semana
+        const diaSemana = dataAtual.getDay();
+
+        if (diasSemanaConfig[diaSemana] !== true) {
+            return false;
+        }
+
+        // valida período
+        if (periodoInicio && periodoFim) {
+            const inicio = new Date(periodoInicio + 'T00:00:00');
+            const fim = new Date(periodoFim + 'T23:59:59');
+
+            if (dataAtual < inicio || dataAtual > fim) {
+                return false;
+            }
+        }
+
+        return true;
+    }
     /* ================= REALTIME ================= */
 
     useEffect(() => {
@@ -120,7 +215,18 @@ export default function AgendaDiaria() {
                 }
             });
 
+            const diaPermitido = isDiaPermitido(dataSelecionada);
+
             const list: AgendaItem[] = horarios.map(time => {
+
+                // agenda fechada → tudo bloqueado visualmente
+                if (!diaPermitido) {
+                    return {
+                        time,
+                        status: 'bloqueado',
+                        blockReason: 'Agenda fechada'
+                    };
+                }
 
                 if (slotsMap[time]?.type === 'block') {
                     return {
@@ -140,7 +246,10 @@ export default function AgendaDiaria() {
                     };
                 }
 
-                return { time, status: 'livre' };
+                return {
+                    time,
+                    status: 'livre'
+                };
             });
 
             setAgenda(list);
@@ -270,13 +379,23 @@ export default function AgendaDiaria() {
                 <View style={styles.calendarBox}>
                     <Calendar
                         onDayPress={(day) => {
+
+                            if (!isDiaPermitido(day.dateString)) {
+                                Alert.alert(
+                                    "Agenda fechada",
+                                    "Esta data está fora do período permitido."
+                                );
+                                return;
+                            }
+
                             setDataSelecionada(day.dateString);
                             setShowCalendar(false);
                         }}
                         markedDates={{
                             [dataSelecionada]: { selected: true, selectedColor: '#16a34a' }
                         }}
-                        minDate={hoje}
+                        minDate={periodoInicio || hoje}
+                        maxDate={periodoFim || undefined}
                         theme={{
                             calendarBackground: '#0f172a',
                             dayTextColor: '#fff',
@@ -295,6 +414,8 @@ export default function AgendaDiaria() {
                 renderItem={renderItem}
                 contentContainerStyle={{ paddingBottom: 30 }}
                 showsVerticalScrollIndicator={false}
+                refreshing={refreshing}
+                onRefresh={onRefresh}
             />
         </View>
     );

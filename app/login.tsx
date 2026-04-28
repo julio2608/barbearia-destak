@@ -1,21 +1,36 @@
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
-import { useState } from 'react';
+import {
+    View,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    StyleSheet,
+    Alert
+} from 'react-native';
+import { useState, useEffect } from 'react';
 import {
     signInWithEmailAndPassword,
     sendPasswordResetEmail
 } from 'firebase/auth';
-import { auth, db } from '../src/services/firebase';
+import { auth, db } from '../src/services/firebase'; 
 import { useRouter } from 'expo-router';
 import { doc, getDoc } from 'firebase/firestore';
+import { Ionicons } from '@expo/vector-icons';
+import { verificarVersaoApp } from '../src/services/appVersion';
 
 export default function Login() {
     const [email, setEmail] = useState('');
     const [senha, setSenha] = useState('');
     const [loading, setLoading] = useState(false);
 
+    // controla mostrar/ocultar senha
+    const [mostrarSenha, setMostrarSenha] = useState(false);
+
     const router = useRouter();
 
-    // 🔐 LOGIN
+    useEffect(() => {
+        verificarVersaoApp();
+    }, []);
+
     async function login() {
         if (!email || !senha) {
             Alert.alert("Erro", "Preencha email e senha");
@@ -25,7 +40,6 @@ export default function Login() {
         try {
             setLoading(true);
 
-            // autenticação
             const cred = await signInWithEmailAndPassword(
                 auth,
                 email.trim(),
@@ -34,7 +48,6 @@ export default function Login() {
 
             console.log("LOGIN OK UID:", cred.user.uid);
 
-            // buscar perfil
             const userRef = doc(db, 'users', cred.user.uid);
             const userSnap = await getDoc(userRef);
 
@@ -45,7 +58,6 @@ export default function Login() {
 
             const userData = userSnap.data();
 
-            // redirecionamento por role
             if (userData.role === 'admin') {
                 router.replace('/(admin)/agenda');
                 console.log('Administrador entrou');
@@ -70,7 +82,6 @@ export default function Login() {
         }
     }
 
-    // 📧 ESQUECI SENHA
     async function esquecerSenha() {
         if (!email) {
             Alert.alert("Erro", "Informe seu email para redefinir a senha");
@@ -85,13 +96,14 @@ export default function Login() {
                 "Enviamos um link de redefinição de senha para seu email."
             );
         } catch (e: any) {
-            let msg = "Erro ao enviar email";
+            console.log("ERRO COMPLETO:", e);
+            console.log("CODE:", e.code);
+            console.log("MESSAGE:", e.message);
 
-            if (e.code === 'auth/user-not-found') msg = "Email não cadastrado";
-            if (e.code === 'auth/invalid-email') msg = "Email inválido";
-            if (e.code === 'auth/network-request-failed') msg = "Sem conexão com a internet";
-
-            Alert.alert("Erro", msg);
+            Alert.alert(
+                "Erro real",
+                `${e.code}\n${e.message}`
+            );
         }
     }
 
@@ -110,14 +122,27 @@ export default function Login() {
                 keyboardType="email-address"
             />
 
-            <TextInput
-                style={styles.input}
-                placeholder="Senha"
-                placeholderTextColor="#64748b"
-                value={senha}
-                onChangeText={setSenha}
-                secureTextEntry
-            />
+            {/* Campo senha com olhinho */}
+            <View style={styles.senhaContainer}>
+                <TextInput
+                    style={styles.inputSenha}
+                    placeholder="Senha"
+                    placeholderTextColor="#64748b"
+                    value={senha}
+                    onChangeText={setSenha}
+                    secureTextEntry={!mostrarSenha}
+                />
+
+                <TouchableOpacity
+                    onPress={() => setMostrarSenha(!mostrarSenha)}
+                >
+                    <Ionicons
+                        name={mostrarSenha ? 'eye-off' : 'eye'}
+                        size={24}
+                        color="#64748b"
+                    />
+                </TouchableOpacity>
+            </View>
 
             <TouchableOpacity
                 style={styles.botao}
@@ -129,12 +154,10 @@ export default function Login() {
                 </Text>
             </TouchableOpacity>
 
-            {/* 🔑 ESQUECI SENHA */}
             <TouchableOpacity onPress={esquecerSenha}>
                 <Text style={styles.link}>Esqueci minha senha</Text>
             </TouchableOpacity>
 
-            {/* 🆕 REGISTRO */}
             <TouchableOpacity onPress={() => router.push('/register')}>
                 <Text style={styles.link}>Criar conta</Text>
             </TouchableOpacity>
@@ -167,6 +190,18 @@ const styles = StyleSheet.create({
         borderRadius: 10,
         padding: 14,
         marginBottom: 12
+    },
+    senhaContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#fff',
+        borderRadius: 10,
+        paddingHorizontal: 14,
+        marginBottom: 12
+    },
+    inputSenha: {
+        flex: 1,
+        paddingVertical: 14
     },
     botao: {
         backgroundColor: '#16a34a',

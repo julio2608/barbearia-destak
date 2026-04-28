@@ -45,14 +45,19 @@ export default function Data() {
             const data = snap.data();
 
             const aberta = !!data.aberta;
-            const diasMax = data.diasMaxAgendamento || 30;
-            const datasAbertas: string[] = data.datasAbertas || [];
-            const datasFechadas: string[] = data.datasFechadas || [];
+            const diasMostrarCalendario = 30; // quantidade de dias que aparecerão no calendário
+            const diasSemana = data.diasSemana || {};
+            const periodo = data.periodo || null;
+
+            gerarCalendario(
+                aberta,
+                diasMostrarCalendario,
+                diasSemana,
+                periodo
+            );
 
             setAgendaAberta(aberta);
             setMensagemFechada(data.mensagem || 'Agenda fechada');
-
-            gerarCalendario(aberta, diasMax, datasAbertas, datasFechadas);
 
         } catch (e) {
             console.log('Erro agenda config:', e);
@@ -63,36 +68,61 @@ export default function Data() {
 
     function gerarCalendario(
         aberta: boolean,
-        diasMax: number,
-        abertas: string[],
-        fechadas: string[]
+        diasMostrarCalendario: number,
+        diasSemana: Record<number, boolean>,
+        periodo: any
     ) {
         const hoje = new Date();
         const hojeISO = hoje.toISOString().split('T')[0];
         const marcacoes: any = {};
 
-        for (let i = 0; i <= diasMax; i++) {
+        for (let i = 0; i <= diasMostrarCalendario; i++) {
             const d = new Date(hoje);
             d.setDate(hoje.getDate() + i);
             const iso = d.toISOString().split('T')[0];
 
             let pode = aberta;
 
-            if (fechadas.includes(iso)) pode = false;
-            if (abertas.includes(iso)) pode = true;
+            const diaSemana = d.getDay();
+
+            // valida dia da semana
+            if (diasSemana[diaSemana] !== true) {
+                pode = false;
+            }
+
+            // valida período
+            if (periodo?.inicio && periodo?.fim) {
+                if (iso < periodo.inicio || iso > periodo.fim) {
+                    pode = false;
+                }
+            }
 
             if (pode) {
+                // dia aberto → verde
                 marcacoes[iso] = {
                     customStyles: {
-                        container: { backgroundColor: '#16a34a' },
-                        text: { color: '#fff', fontWeight: 'bold' }
+                        container: {
+                            backgroundColor: '#86efac',
+                            borderRadius: 20
+                        },
+                        text: {
+                            color: '#0f172a',
+                            fontWeight: 'bold'
+                        }
                     }
                 };
             } else {
+                // dia fechado → vermelho
                 marcacoes[iso] = {
                     customStyles: {
-                        container: { backgroundColor: '#1e293b' },
-                        text: { color: '#94a3b8' }
+                        container: {
+                            backgroundColor: '#fca5a5',
+                            borderRadius: 20
+                        },
+                        text: {
+                            color: '#fff',
+                            fontWeight: 'bold'
+                        }
                     },
                     disabled: true,
                     disableTouchEvent: true
@@ -161,7 +191,7 @@ export default function Data() {
                             ? {
                                 [selectedDate]: {
                                     selected: true,
-                                    selectedColor: '#16a34a'
+                                    selectedColor: '#15803d'
                                 }
                             }
                             : {})
@@ -201,7 +231,7 @@ const styles = StyleSheet.create({
     },
     closedText: { color: '#fecaca', fontWeight: 'bold', textAlign: 'center' },
     botao: {
-        backgroundColor: '#16a34a',
+        backgroundColor: '#86efac',
         padding: 14,
         borderRadius: 12,
         alignItems: 'center',

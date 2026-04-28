@@ -70,6 +70,10 @@ export default function AgendaSemana() {
     const [diasSemanaConfig, setDiasSemanaConfig] = useState<Record<number, boolean>>({});
     const [agendaAberta, setAgendaAberta] = useState<boolean>(true);
 
+    // NOVO → período da agenda
+    const [periodoInicio, setPeriodoInicio] = useState<string | null>(null);
+    const [periodoFim, setPeriodoFim] = useState<string | null>(null);
+
     // realtime refs
     const unsubAppointments = useRef<any>(null);
     const unsubSlots = useRef<any>(null);
@@ -94,45 +98,64 @@ export default function AgendaSemana() {
     const [appValorAtual, setAppValorAtual] = useState<Appointment | null>(null);
 
     useEffect(() => {
-        init();
+        let unsubConfig: any;
+
+        async function start() {
+            gerarDias();
+            unsubConfig = carregarConfigAgenda();
+            await carregarHorarios();
+            await carregarUsuarios();
+            iniciarRealtimeAgenda();
+        }
+
+        start();
 
         return () => {
-            // cleanup realtime listeners
             if (unsubAppointments.current) unsubAppointments.current();
             if (unsubSlots.current) unsubSlots.current();
+            if (unsubConfig) unsubConfig();
         };
     }, []);
-
-    async function init() {
-        gerarDias();
-        await carregarConfigAgenda();
-        await carregarHorarios();
-        await carregarUsuarios();
-        iniciarRealtimeAgenda(); // 🔥 realtime aqui
-    }
 
     function gerarDias() {
         const days: string[] = [];
         const now = new Date();
+
         for (let i = 0; i < DIAS_EXIBIDOS; i++) {
             const d = new Date(now);
             d.setDate(now.getDate() + i);
             days.push(d.toISOString().split('T')[0]);
         }
+
         setWeekDays(days);
     }
 
-    async function carregarConfigAgenda() {
-        const snap = await getDoc(doc(db, 'config', 'agenda'));
-        if (snap.exists()) {
+    function carregarConfigAgenda() {
+        const ref = doc(db, 'config', 'agenda');
+
+        return onSnapshot(ref, (snap) => {
+            if (!snap.exists()) return;
+
             const data = snap.data();
+
             setDiasSemanaConfig(data.diasSemana || {});
             setAgendaAberta(!!data.aberta);
-        }
+
+            if (data.periodo) {
+                setPeriodoInicio(data.periodo.inicio || null);
+                setPeriodoFim(data.periodo.fim || null);
+            } else {
+                setPeriodoInicio(null);
+                setPeriodoFim(null);
+            }
+
+            console.log("CONFIG SEMANAL REALTIME:", data);
+        });
     }
 
     async function carregarHorarios() {
         const snap = await getDoc(doc(db, 'config', 'horarios'));
+
         if (snap.exists()) {
             const data = snap.data();
             setHorarios(data.horarios || []);
@@ -142,34 +165,46 @@ export default function AgendaSemana() {
     async function carregarUsuarios() {
         const userSnap = await getDocs(collection(db, 'users'));
         const userList: User[] = [];
-        userSnap.forEach(u => userList.push(u.data() as any));
+
+        userSnap.forEach(u => {
+            userList.push(u.data() as any);
+        });
+
         setUsers(userList);
     }
 
-    // 🔥 REALTIME
+    // realtime agenda
     function iniciarRealtimeAgenda() {
         setLoading(true);
 
-        // appointments realtime
         unsubAppointments.current = onSnapshot(
             collection(db, 'appointments'),
             (snap) => {
                 const list: Appointment[] = [];
-                snap.forEach(d => list.push({ id: d.id, ...(d.data() as any) }));
+
+                snap.forEach(d => {
+                    list.push({
+                        id: d.id,
+                        ...(d.data() as any)
+                    });
+                });
+
                 setAppointments(list);
                 setLoading(false);
             }
         );
 
-        // slots realtime
         unsubSlots.current = onSnapshot(
             collection(db, 'slots'),
             (snap) => {
                 const blockList: SlotBlock[] = [];
+
                 snap.forEach(s => {
                     const data = s.data() as any;
+
                     if (data.type === 'block') {
                         const [dDate, dTime] = s.id.split('_');
+
                         blockList.push({
                             id: s.id,
                             date: dDate,
@@ -178,15 +213,15 @@ export default function AgendaSemana() {
                         });
                     }
                 });
+
                 setBlocks(blockList);
             }
         );
     }
 
-    /* ================= HELPERS ================= */
-
     function formatDateBR(dateISO: string) {
         const [y, m, d] = dateISO.split('-').map(Number);
+
         return new Date(y, m - 1, d).toLocaleDateString('pt-BR', {
             weekday: 'long',
             day: '2-digit',
@@ -195,23 +230,54 @@ export default function AgendaSemana() {
     }
 
     function getAppointment(date: string, time: string) {
-        return appointments.find(a => a.date === date && a.time === time);
+        return appointments.find(
+            a => a.date === date && a.time === time
+        );
     }
 
     function getBlock(date: string, time: string) {
-        return blocks.find(b => b.date === date && b.time === time);
+        return blocks.find(
+            b => b.date === date && b.time === time
+        );
     }
 
+    /* CORREÇÃO PRINCIPAL */
     function isDiaAberto(dateISO: string): boolean {
-        if (!agendaAberta) return false;
+
+        // agenda fechada manualmente
+        if (!agendaAberta) {
+            return false;
+        }
+
         const [y, m, d] = dateISO.split('-').map(Number);
-        return diasSemanaConfig[new Date(y, m - 1, d).getDay()] === true;
+        const dataAtual = new Date(y, m - 1, d);
+
+        // valida dia da semana
+        const diaSemana = dataAtual.getDay();
+
+        if (diasSemanaConfig[diaSemana] !== true) {
+            return false;
+        }
+
+        // valida período selecionado no controle
+        if (periodoInicio && periodoFim) {
+            const inicio = new Date(periodoInicio + 'T00:00:00');
+            const fim = new Date(periodoFim + 'T23:59:59');
+
+            if (dataAtual < inicio || dataAtual > fim) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     function isHorarioPassado(dateISO: string, time: string): boolean {
         const now = new Date();
+
         const [y, m, d] = dateISO.split('-').map(Number);
         const [h, min] = time.split(':').map(Number);
+
         return new Date(y, m - 1, d, h, min) < now;
     }
 
@@ -531,7 +597,7 @@ export default function AgendaSemana() {
 
                                 setValorModalVisible(false);
                                 setAppValorAtual(null);
-                                carregarAgenda();
+                                // realtime já atualiza sozinho
                             }}
                         >
                             <Text style={styles.createText}>Confirmar serviço</Text>

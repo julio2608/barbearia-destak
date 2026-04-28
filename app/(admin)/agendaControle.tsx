@@ -235,8 +235,33 @@ export default function AgendaControle() {
                 <TouchableOpacity
                     style={[styles.toggleBtn, aberta ? styles.btnClose : styles.btnOpen]}
                     onPress={() => {
-                        setAberta(!aberta);
-                        setAlterado(true);
+
+                        // se estiver fechada → abre direto
+                        if (!aberta) {
+                            setAberta(true);
+                            setAlterado(true);
+                            return;
+                        }
+
+                        // se estiver aberta → pede confirmação antes de fechar
+                        Alert.alert(
+                            "Fechar agenda",
+                            "Deseja realmente fechar toda a agenda?",
+                            [
+                                {
+                                    text: "Não",
+                                    style: "cancel"
+                                },
+                                {
+                                    text: "Sim",
+                                    style: "destructive",
+                                    onPress: () => {
+                                        setAberta(false);
+                                        setAlterado(true);
+                                    }
+                                }
+                            ]
+                        );
                     }}
                 >
                     <Text style={styles.toggleText}>

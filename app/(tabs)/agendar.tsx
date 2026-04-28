@@ -56,26 +56,39 @@ export default function Agendar() {
     }, [dateParam]);
 
     useEffect(() => {
-        init();
-    }, []);
+        let unsubAgenda: any;
 
-    async function init() {
-        // 🔐 verifica status da agenda
-        const status = await verificarAgenda();
+        async function start() {
+            const h = await carregarHorariosConfig();
+            setHorarios(h);
 
-        if (!status.liberada) {
-            setAgendaLiberada(false);
-            setMensagemAgenda(status.mensagem || 'Agenda fechada');
-            setLoading(false);
-            return;
+            const ref = doc(db, 'config', 'agenda');
+
+            unsubAgenda = onSnapshot(ref, async (snap) => {
+                if (!snap.exists()) return;
+
+                const status = await verificarAgenda();
+
+                if (!status.liberada) {
+                    setAgendaLiberada(false);
+                    setMensagemAgenda(
+                        status.mensagem || 'Agenda fechada'
+                    );
+                } else {
+                    setAgendaLiberada(true);
+                    setMensagemAgenda(null);
+                }
+
+                setLoading(false);
+            });
         }
 
-        // ⏱ carrega horários do banco
-        const h = await carregarHorariosConfig();
-        setHorarios(h);
+        start();
 
-        setAgendaLiberada(true);
-    }
+        return () => {
+            if (unsubAgenda) unsubAgenda();
+        };
+    }, []);
 
     /* ================= REALTIME ================= */
 
